@@ -3,8 +3,6 @@
 ## Problem and objective
 Checking bank statements against company records by hand is slow and error-prone. This app compares two files by transaction ID, reports the differences and stores them in MySQL.
 
-**Status:** not yet compiled or run.
-
 ## Features
 - Registration and login (BCrypt, CSRF protection), private job history, audit log
 - CSV and XLSX upload (first sheet)
