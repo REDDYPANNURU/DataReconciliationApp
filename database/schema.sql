@@ -1,0 +1,10 @@
+CREATE DATABASE IF NOT EXISTS reconciliation_db;
+USE reconciliation_db;
+CREATE TABLE IF NOT EXISTS users (id BIGINT AUTO_INCREMENT PRIMARY KEY, username VARCHAR(50) NOT NULL UNIQUE, password_hash VARCHAR(100) NOT NULL);
+CREATE TABLE IF NOT EXISTS reconciliation_jobs (id BIGINT AUTO_INCREMENT PRIMARY KEY, user_id BIGINT, filea VARCHAR(255), fileb VARCHAR(255),
+  created_at DATETIME(6), FOREIGN KEY (user_id) REFERENCES users(id));
+CREATE TABLE IF NOT EXISTS reconciliation_results (id BIGINT AUTO_INCREMENT PRIMARY KEY, job_id BIGINT NOT NULL, ref VARCHAR(255),
+  amounta DECIMAL(38,2), amountb DECIMAL(38,2), difference DECIMAL(38,2), datea DATE, dateb DATE,
+  status VARCHAR(255), note VARCHAR(500), FOREIGN KEY (job_id) REFERENCES reconciliation_jobs(id));
+CREATE TABLE IF NOT EXISTS audit_logs (id BIGINT AUTO_INCREMENT PRIMARY KEY, user_id BIGINT NOT NULL, action VARCHAR(255), created_at DATETIME(6),
+  FOREIGN KEY (user_id) REFERENCES users(id));

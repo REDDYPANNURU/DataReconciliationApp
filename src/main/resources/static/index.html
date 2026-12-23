@@ -1,0 +1,40 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Data Reconciliation</title>
+<style>
+body{margin:0;font:15px "Segoe UI",sans-serif;background:#f5f7fb;color:#14213d}header{background:#0b2545;color:#fff;padding:18px 5%}
+main{padding:24px 5%}form,.wrap{background:#fff;border:1px solid #dbe2ef;border-radius:8px;padding:16px;margin-bottom:16px}
+label{display:inline-block;margin:0 20px 8px 0}button,select{font:inherit;padding:8px 14px;border-radius:6px;border:1px solid #1d4ed8}
+button{background:#1d4ed8;color:#fff;cursor:pointer}.wrap{overflow-x:auto}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid #e5eaf3}
+.cards,.charts{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:16px}.cards div,.charts div{background:#fff;border:1px solid #dbe2ef;border-radius:8px;padding:14px;flex:1;min-width:130px}.cards b{display:block;font-size:26px}.charts div{min-width:280px;height:240px}th{cursor:pointer}input[type=search]{font:inherit;padding:8px}</style><script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script></head><body><header><h1>Data reconciliation</h1><button id="out">Log out</button></header><main>
+<form id="f"><label>File A (bank) <input type="file" name="fileA" accept=".csv,.xlsx" required></label><label>File B (company) <input type="file" name="fileB" accept=".csv,.xlsx" required></label><button>Reconcile files</button></form>
+<p>Previous jobs <select id="h"></select></p><p id="s" role="status">Choose two CSV or XLSX files to begin.</p>
+<div class="cards" id="cards"></div><div class="charts"><div><canvas id="pie"></canvas></div><div><canvas id="bar"></canvas></div></div><p><input type="search" id="q" placeholder="Search reference"> <select id="st"><option value="">All statuses</option></select> <a id="xl">Excel report</a> | <a id="pd">PDF report</a></p><div class="wrap"><table><thead><tr><th>Reference<th>Amount A<th>Amount B<th>Date A<th>Date B<th>Difference<th>Status<th>Note</tr></thead><tbody id="t"></tbody></table></div><p><button id="prev">Previous</button> <span id="pg"></span> <button id="next">Next</button></p></main>
+<script>
+const $=id=>document.getElementById(id);
+const token=()=>decodeURIComponent((document.cookie.match(/XSRF-TOKEN=([^;]+)/)||[])[1]||'');
+
+async function api(url,opt){const r=await fetch(url,opt);if(r.redirected||r.status===401){location.href='login.html';throw Error('Please sign in.')}const d=await r.json();if(!r.ok)throw Error(d.message||'Request failed. Check the IntelliJ console.');return d}
+const keys=['ref','amountA','amountB','dateA','dateB','difference','status','note'];
+let data=[],page=0,sort='id',dir=1,charts=[];
+function draw(){const rows=data.filter(x=>x.ref.toLowerCase().includes($('q').value.toLowerCase())&&(!$('st').value||x.status===$('st').value))
+.sort((a,b)=>dir*String(a[sort]??'').localeCompare(String(b[sort]??''),undefined,{numeric:true}));
+const pages=Math.max(1,Math.ceil(rows.length/25));page=Math.min(Math.max(page,0),pages-1);$('pg').textContent=`Page ${page+1} of ${pages}`;
+$('t').replaceChildren(...rows.slice(page*25,page*25+25).map(x=>{const tr=document.createElement('tr');for(const k of keys)tr.insertCell().textContent=x[k]??'';return tr}))}
+async function show(id){data=await api(`/api/jobs/${id}/results`);const c={};data.forEach(x=>c[x.status]=(c[x.status]||0)+1);
+const m=c.MATCHED||0,total=data.length;
+$('cards').replaceChildren(...[['Result rows',total],['Matched',m],['Unmatched',total-m],['Amount mismatches',c.AMOUNT_MISMATCH||0],['Date mismatches',c.DATE_MISMATCH||0],['Duplicates',c.DUPLICATE||0],['Success',(total?Math.round(m*100/total):0)+'%']].map(([l,v])=>{const d=document.createElement('div'),n=document.createElement('b');n.textContent=v;d.append(l,n);return d}));
+$('st').replaceChildren(new Option('All statuses',''),...Object.keys(c).map(k=>new Option(k)));$('q').value='';page=0;
+$('xl').href=`/api/jobs/${id}/report/xlsx`;$('pd').href=`/api/jobs/${id}/report/pdf`;
+if(window.Chart){charts.forEach(x=>x.destroy());const errors=Object.keys(c).filter(k=>k!=='MATCHED'),opt={maintainAspectRatio:false};
+charts=[new Chart($('pie'),{type:'pie',data:{labels:['Matched','Unmatched'],datasets:[{data:[m,total-m],backgroundColor:['#15803d','#dc2626']}]},options:opt}),
+new Chart($('bar'),{type:'bar',data:{labels:errors,datasets:[{label:'Error rows',data:errors.map(k=>c[k]),backgroundColor:'#1d4ed8'}]},options:opt})]}
+draw();$('s').textContent=`Showing job ${id}.`}
+$('q').oninput=$('st').onchange=()=>{page=0;draw()};
+$('prev').onclick=()=>{page--;draw()};$('next').onclick=()=>{page++;draw()};
+document.querySelectorAll('th').forEach((th,i)=>th.onclick=()=>{dir=sort===keys[i]?-dir:1;sort=keys[i];draw()});
+async function history(){const j=await api('/api/jobs');$('h').replaceChildren(...j.map(x=>new Option(`#${x.id} ${x.fileA} / ${x.fileB}`,x.id)));return j}
+$('out').onclick=async()=>{await fetch('/logout',{method:'POST',headers:{'X-XSRF-TOKEN':token()}});location.href='login.html'};
+const fail=e=>$('s').textContent=e.message;
+$('h').onchange=e=>show(e.target.value).catch(fail);
+$('f').onsubmit=async e=>{e.preventDefault();$('s').textContent='Processing…';try{const j=await api('/api/jobs',{method:'POST',headers:{'X-XSRF-TOKEN':token()},body:new FormData($('f'))});await history();$('h').value=j.id;await show(j.id)}catch(x){fail(x)}};
+history().then(j=>j.length&&show(j[0].id)).catch(fail);
+</script></body></html>
